@@ -2,6 +2,14 @@
 
 แอปต้นแบบโครงงาน IoT สำหรับติดตามค่า pH และอุณหภูมิน้ำของฟาร์มปลาและพืชไฮโดรโปนิกส์ พัฒนาต่อจาก Flutter Project เดิม ใช้ภาษาไทยและ Material Design 3 รองรับ Android และ Web เป้าหมายคือช่วยติดตามค่าจากระยะไกลและแจ้งเตือนเมื่อออกนอกช่วงเป้าหมาย ไม่ได้ควบคุมสารเคมี และไม่ใช้สองค่านี้เพื่อยืนยันว่าน้ำปลอดภัย
 
+## Phase 3 — Firebase Integration
+
+เพิ่ม Firebase Email/Password + การยืนยันอีเมล, Realtime Database latest/history และ deviceId โดยรักษา Simulation Mode เดิมไว้ เชื่อมโปรเจกต์ `smart-water-monitor-86587` แล้ว ต้องสร้างผู้ใช้และให้สิทธิ์อุปกรณ์ก่อนอ่านข้อมูล
+
+เริ่มที่ [คู่มือตั้งค่า Firebase ภาษาไทย](docs/FIREBASE_SETUP_TH.md) ครอบคลุม Console, FlutterFire CLI, สมาชิกอุปกรณ์, Security Rules และ Emulator ไฟล์ `lib/firebase_options.dart` ใช้ค่า Web และ Android จาก Console การแจ้งเตือนยังเป็น In-App และเกณฑ์/settings ยังเก็บในเครื่อง; ESP32/FCM เป็น Phase ถัดไป
+
+ทดสอบ Rules แบบไม่มี Cloud: เข้า `firebase-tests`, ใช้ JDK ที่เข้ากับ CLI แล้ว `npm ci` และ `npm test` (รายละเอียดในคู่มือ) อย่าเปลี่ยน Rules เป็น public เพื่อแก้ permission error
+
 ## สถานะ Phase 1–2
 
 - Splash, Dashboard, History, Notifications, Settings และหน้าจำลอง
@@ -9,7 +17,7 @@
 - Fish Farm: pH 6.5–8.5, 25–30°C; Hydroponics: pH 5.5–6.5, 18–25°C; Custom ปรับเอง
 - เลือกประเภทฟาร์มแล้วใช้เกณฑ์และบันทึกทันที ช่องอื่นกดบันทึกการตั้งค่า
 - Light/Dark Mode, ชื่ออุปกรณ์, เกณฑ์, Cooldown, การเปิดแจ้งเตือน และโหมดข้อมูลบันทึกในเครื่อง
-- โหมดจำลองแสดงป้ายชัดเจน โหมด Hardware ยังไม่มีข้อมูลจริงและไม่มีการสร้างข้อมูลย้อนหลังปลอม
+- โหมดจำลองแสดงป้ายชัดเจน โหมด Hardware อ่าน Firebase เมื่อกำหนด config/บัญชี/สิทธิ์แล้ว ไม่มีการสร้างข้อมูลย้อนหลังปลอม
 - กราฟวาดด้วย CustomPainter มีแกนค่าและเวลา ไม่ลากเส้นข้ามเซนเซอร์ผิดพลาดหรือช่องว่างเกิน 15 วินาที
 
 ## เครื่องมือและ Dependencies
@@ -20,7 +28,7 @@
 - `shared_preferences` บันทึกการตั้งค่าด้วย `SharedPreferencesAsync` รองรับ Android และ Web: https://pub.dev/packages/shared_preferences
 - ไม่จำเป็นต้องเพิ่ม provider: ใช้ ChangeNotifier และ ListenableBuilder ที่มีใน Flutter
 - ไม่จำเป็นต้องเพิ่ม fl_chart/intl: กราฟและรูปแบบเวลาเรียบง่ายเขียนแยกเป็น Widget/Utility
-- ไม่มี Firebase Packages และไม่ต้องมี credentials
+- Phase 3 เพิ่ม firebase_core, firebase_auth และ firebase_database; Simulation ไม่ต้องมี Firebase config
 
 ## เริ่มต้นใช้งานบน Windows
 
@@ -76,7 +84,7 @@ lib/
   main.dart                         โหลดการตั้งค่าและเปิดแอป
   app.dart                          Theme และ Splash
   models/water_models.dart          Settings, Reading, Alert, enums และเวลา
-  repositories/water_repository.dart Interface, Mock และ Hardware ที่ยังไม่เชื่อมต่อ
+  repositories/water_repository.dart Interface, Mock และแหล่งว่างเมื่อยังไม่ผ่านการยืนยัน
   services/monitoring_service.dart   ประเมินสถานะและกฎแจ้งเตือน
   services/water_controller.dart     State, subscription, simulation timer, history
   services/storage_service.dart     อ่าน/เขียนการตั้งค่า
@@ -105,11 +113,11 @@ Tests ครอบคลุมเกณฑ์และขอบ Warning, ข้�
 
 ## การเก็บข้อมูลและข้อจำกัด
 
-- เก็บเฉพาะ Settings ข้ามการเปิดแอปด้วย local preferences ของแต่ละ browser/origin หรือเครื่อง ประวัติและการแจ้งเตือนอยู่ใน RAM หายเมื่อปิด/reload
+- เก็บเฉพาะ Settings ข้ามการเปิดแอปด้วย local preferences ของแต่ละ browser/origin หรือเครื่อง ประวัติใน RAM และการแจ้งเตือนหายเมื่อปิด/reload โหมด Hardware ดึงประวัติจาก Firebase ได้เมื่อเชื่อมต่อ
 - เก็บสูงสุด 10,000 ตัวอย่างและ 1,000 แจ้งเตือนต่อ session ตารางแสดงล่าสุด 200 แถว กราฟ/สถิติใช้ข้อมูลที่มีทั้งหมดตามตัวกรอง ช่วง 30 วันไม่ได้หมายความว่ามีข้อมูลครบ 30 วัน
 - เปลี่ยน Simulation/Hardware แล้วล้างประวัติและแจ้งเตือนใน RAM เพื่อแยกแหล่งข้อมูล ไม่มีข้อมูลจำลองปะปน Hardware
-- Hardware Mode เป็นจุดเตรียมเชื่อมต่อ ยังไม่ใช่ระบบออนไลน์จริง จะแสดง Offline/Empty State
-- ไม่มีการส่งแจ้งเตือนเมื่อปิดแอป ไม่มีการควบคุมสารเคมี ไม่มีระบบล็อกอินใน Phase นี้
+- Hardware Mode ใช้ Firebase Auth และ RTDB หากไม่มีสิทธิ์หรืออุปกรณ์ยังไม่ส่งค่า จะแสดง Offline/Empty State
+- ไม่มีการส่งแจ้งเตือนเมื่อปิดแอป ไม่มีการควบคุมสารเคมี
 - Shared preferences ไม่เหมาะกับข้อมูลสำคัญที่ต้องรับประกันการบันทึกหรือข้อมูลลับ
 - รองรับ Android ในโครงสร้าง แต่ผล build/test ของ Web ไม่แทนการทดสอบโทรศัพท์จริง
 
@@ -123,10 +131,10 @@ Tests ครอบคลุมเกณฑ์และขอบ Warning, ข้�
 - Settings ไม่คงอยู่: ใช้ browser profile และ origin/port เดิม อาจใช้ `flutter run -d chrome --web-port 7357` ตั้งแต่เริ่ม การล้าง Site Data/โหมดไม่ระบุตัวตนอาจทำให้ข้อมูลหาย
 - ถ้า Storage อ่านไม่ได้ แอปใช้ค่าเริ่มต้นและแจ้งเตือน ถ้าบันทึกไม่ได้จะแสดงข้อความ และไม่เปลี่ยนค่าที่ใช้อยู่
 
-## Phase ถัดไป: Firebase และ ESP32
+## ขั้นต่อไปสำหรับ ESP32
 
-1. เตรียม Firebase Project และ Authentication สำหรับผู้ใช้และอุปกรณ์ เพิ่มแพ็กเกจที่รองรับ SDK จริงภายหลัง
-2. สร้าง FirebaseWaterRepository ที่ implement `WaterRepository` ให้ stream จาก `latest` และ query `history` โดย Timestamp; เปลี่ยน UnconnectedHardwareRepository ใน `_connect()` และเชื่อมการโหลดประวัติเข้า controller
+1. สร้างบัญชีผู้ใช้ ยืนยันอีเมลและให้สิทธิ์เฉพาะอุปกรณ์ตามคู่มือ
+2. จัดเตรียมตัวตนสำหรับ writer แยกจากผู้ใช้งาน ก่อนส่งค่าจากอุปกรณ์จริง
 3. ข้อมูลตัวอย่างใช้ milliseconds UTC แบบ Firebase server timestamp ตรวจเซนเซอร์/ชนิดข้อมูล/เวลาให้อยู่ในรูปแบบที่ยอมรับก่อนส่งเข้า controller
 4. ESP32 ต้องสอบเทียบ pH ตรวจแรงดัน ADC และวงจรที่เหมาะสม อ่าน DS18B20 แล้วส่งข้อมูลผ่าน Wi-Fi พร้อม server timestamp ไม่ใช้ค่าจำลองแทนเมื่ออ่านไม่ได้
 5. กำหนด Security Rules ให้ผู้ใช้เข้าถึงเฉพาะอุปกรณ์ของตน ตรวจสิทธิ์และรูปแบบข้อมูล ห้าม Public Read/Write สำหรับใช้งานจริง

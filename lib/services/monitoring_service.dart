@@ -49,8 +49,8 @@ class NotificationService {
   }
 
   void reconfigure() {
+    // Restart confirmation for new conditions without reopening active incidents.
     _counts.clear();
-    _active.clear();
   }
 
   /// Called once per NEW sample (or offline heartbeat), never by UI builds.
@@ -60,7 +60,7 @@ class NotificationService {
     DateTime now, {
     required bool simulated,
   }) {
-    for (final key in _counts.keys.toList()) {
+    for (final key in {..._counts.keys, ..._active}.toList()) {
       if (!conditions.containsKey(key)) {
         _counts.remove(key);
         _active.remove(key);

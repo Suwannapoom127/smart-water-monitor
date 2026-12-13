@@ -4,12 +4,14 @@ enum ReadingStatus { normal, warning, danger, offline, sensorError }
 
 class FarmSettings {
   String deviceName;
+  String deviceId;
   FarmMode farmMode;
   double phMin, phMax, temperatureMin, temperatureMax;
   bool notifications, darkMode, simulation;
   int cooldownSeconds;
   FarmSettings({
     this.deviceName = 'Water Monitor 01',
+    this.deviceId = 'water_monitor_001',
     this.farmMode = FarmMode.fish,
     this.phMin = 6.5,
     this.phMax = 8.5,
@@ -42,6 +44,9 @@ class FarmSettings {
   }
 
   String? validate() {
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(deviceId)) {
+      return 'รหัสอุปกรณ์ใช้ได้เฉพาะ A-Z, a-z, 0-9, _ และ - ไม่เกิน 64 ตัว';
+    }
     if (deviceName.trim().isEmpty) return 'กรุณาระบุชื่ออุปกรณ์';
     if (![
       phMin,
@@ -65,6 +70,7 @@ class FarmSettings {
 
   Map<String, dynamic> toJson() => {
     'deviceName': deviceName,
+    'deviceId': deviceId,
     'farmMode': farmMode.name,
     'phMin': phMin,
     'phMax': phMax,
@@ -77,6 +83,7 @@ class FarmSettings {
   };
   factory FarmSettings.fromJson(Map<String, dynamic> j) => FarmSettings(
     deviceName: j['deviceName'] as String,
+    deviceId: j['deviceId'] as String? ?? 'water_monitor_001',
     farmMode: FarmMode.values.byName(j['farmMode'] as String),
     phMin: (j['phMin'] as num).toDouble(),
     phMax: (j['phMax'] as num).toDouble(),

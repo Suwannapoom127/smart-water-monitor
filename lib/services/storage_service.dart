@@ -5,7 +5,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/water_models.dart';
 
 class StorageService {
-  late final SharedPreferencesAsync preferences = SharedPreferencesAsync();
+  final SharedPreferencesAsync? _injectedPreferences;
+  StorageService({SharedPreferencesAsync? preferences})
+    : _injectedPreferences = preferences;
+  late final SharedPreferencesAsync preferences =
+      _injectedPreferences ?? SharedPreferencesAsync();
   Future<FarmSettings> load() async {
     final raw = await preferences.getString('water_settings_v1');
     if (raw == null) return FarmSettings();

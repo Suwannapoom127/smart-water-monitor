@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "674773424369",
+    "firebase_url": "https://smart-water-monitor-86587-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "smart-water-monitor-86587",
+    "storage_bucket": "smart-water-monitor-86587.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:674773424369:android:b1510eb12aa89f67c8f150",
+        "android_client_info": {
+          "package_name": "com.example.application_smart_water_monitor"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBo2mVO-WtIPVe_Fs5qCtKLVlo65zeUHFU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

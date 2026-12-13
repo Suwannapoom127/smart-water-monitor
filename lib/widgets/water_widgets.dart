@@ -4,42 +4,74 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/water_models.dart';
 import '../services/monitoring_service.dart';
+import 'design_widgets.dart';
 
-Color statusColor(ReadingStatus status) => switch (status) {
-  ReadingStatus.normal => const Color(0xFF22C55E),
-  ReadingStatus.warning => const Color(0xFFF59E0B),
-  ReadingStatus.danger || ReadingStatus.sensorError => const Color(0xFFEF4444),
-  ReadingStatus.offline => Colors.grey,
-};
+Color statusColor(ReadingStatus status, [BuildContext? context]) {
+  final dark =
+      context != null && Theme.of(context).brightness == Brightness.dark;
+  return switch (status) {
+    ReadingStatus.normal =>
+      dark ? const Color(0xFF6EE7B7) : const Color(0xFF087F5B),
+    ReadingStatus.warning =>
+      dark ? const Color(0xFFFCD34D) : const Color(0xFF946200),
+    ReadingStatus.danger || ReadingStatus.sensorError =>
+      dark ? const Color(0xFFFCA5A5) : const Color(0xFFCB3949),
+    ReadingStatus.offline =>
+      dark ? const Color(0xFFA1B5C1) : const Color(0xFF647985),
+  };
+}
 
 class Panel extends StatelessWidget {
   final String title;
   final Widget child;
   final IconData? icon;
-  const Panel({super.key, required this.title, required this.child, this.icon});
+  final Widget? trailing;
+  const Panel({
+    super.key,
+    required this.title,
+    required this.child,
+    this.icon,
+    this.trailing,
+  });
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 18 : 24),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (icon != null) ...[
-                Icon(icon, color: Theme.of(context).colorScheme.primary),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primary
+                        .withValues(alpha: .07),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
                 const SizedBox(width: 10),
               ],
               Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
               ),
+              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           child,
         ],
       ),
@@ -68,31 +100,95 @@ class MetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final available =
         status != ReadingStatus.offline && status != ReadingStatus.sensorError;
-    return Panel(
-      title: title,
-      icon: icon,
+    final color = statusColor(status, context);
+    final metric =
+        '${available ? value?.toStringAsFixed(decimals) ?? '—' : '—'} $unit';
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .025),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 360 ? 18 : 24),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '${available ? value?.toStringAsFixed(decimals) ?? '—' : '—'} $unit',
-            style: TextStyle(
-              fontSize: 42,
-              fontWeight: FontWeight.w700,
-              color: statusColor(status),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .09),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 23),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              child: FittedBox(
+                key: ValueKey(metric),
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  metric,
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                    fontSize: 46,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                    letterSpacing: -1.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: color,
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
+          ToneChip(
+            label: MonitoringService.label(status),
+            color: color,
+            icon: switch (status) {
+              ReadingStatus.normal => Icons.check_circle_outline_rounded,
+              ReadingStatus.warning => Icons.visibility_outlined,
+              ReadingStatus.offline => Icons.wifi_off_rounded,
+              _ => Icons.error_outline_rounded,
+            },
+          ),
+          const SizedBox(height: 18),
           Text(
-            MonitoringService.label(status),
-            style: TextStyle(
-              color: statusColor(status),
-              fontWeight: FontWeight.w600,
+            'ช่วงเป้าหมาย $range',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 12),
-          Text('ช่วงเป้าหมาย $range'),
-          if (available) Text(detail),
+          if (available) ...[
+            const SizedBox(height: 4),
+            Text(detail, style: Theme.of(context).textTheme.bodySmall),
+          ],
         ],
       ),
     );
@@ -107,44 +203,60 @@ class PhScale extends StatelessWidget {
     children: [
       LayoutBuilder(
         builder: (context, size) => SizedBox(
-          height: 30,
+          height: 32,
           child: Stack(
             children: [
               Positioned(
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 12,
+                height: 10,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8),
                     gradient: const LinearGradient(
                       colors: [
-                        Colors.red,
-                        Colors.orange,
-                        Colors.yellow,
-                        Colors.green,
-                        Colors.cyan,
-                        Colors.blue,
-                        Colors.purple,
+                        Color(0xFFEF6464),
+                        Color(0xFFF4AD5A),
+                        Color(0xFFDBCE65),
+                        Color(0xFF6ABF92),
+                        Color(0xFF3DADCC),
+                        Color(0xFF7185DA),
+                        Color(0xFFAB72CE),
                       ],
                     ),
                   ),
                 ),
               ),
               if (ph != null)
-                Positioned(
-                  left: (size.maxWidth - 20) * (ph!.clamp(0, 14) / 14),
+                AnimatedPositioned(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 250),
+                  left: (size.maxWidth - 22) * (ph!.clamp(0, 14) / 14),
                   top: 0,
-                  child: const Icon(Icons.arrow_drop_down, size: 20),
+                  child: Icon(
+                    Icons.arrow_drop_down_rounded,
+                    size: 22,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
             ],
           ),
         ),
       ),
-      const Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [Text('0 • กรด'), Text('7 • กลาง'), Text('14 • ด่าง')],
+      const SizedBox(height: 10),
+      DefaultTextStyle(
+        style: Theme.of(context).textTheme.bodySmall!
+            .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        child: const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: Text('0 • กรด')),
+            Expanded(child: Text('7 • กลาง', textAlign: TextAlign.center)),
+            Expanded(child: Text('14 • ด่าง', textAlign: TextAlign.right)),
+          ],
+        ),
       ),
     ],
   );
@@ -164,38 +276,62 @@ class WaterChart extends StatelessWidget {
           (!ph || (v >= 0 && v <= 14));
     }).toList();
     if (valid.isEmpty) {
-      return const SizedBox(
-        height: 160,
-        child: Center(child: Text('ยังไม่มีข้อมูลการตรวจวัด')),
+      return const EmptyState(
+        icon: Icons.show_chart_rounded,
+        title: 'ยังไม่มีข้อมูลการตรวจวัด',
+        description: 'กราฟจะแสดงเมื่อได้รับตัวอย่างข้อมูลที่อ่านค่าได้',
       );
     }
     final values = valid.map((r) => ph ? r.ph! : r.temperature!).toList();
+    final color = ph
+        ? Theme.of(context).colorScheme.primary
+        : const Color(0xFF6091E7);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          height: 170,
-          width: double.infinity,
-          child: CustomPaint(
-            painter: _ChartPainter(
-              readings: readings,
-              ph: ph,
-              color: ph ? const Color(0xFF06B6D4) : const Color(0xFF3B82F6),
-              grid: Theme.of(context).dividerColor,
-              foreground: Theme.of(context).colorScheme.onSurface,
+          height: 185,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _ChartPainter(
+                readings: readings,
+                ph: ph,
+                color: color,
+                grid: Theme.of(context).dividerColor,
+                foreground: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ToneChip(
+              label: 'ต่ำสุด ${values.reduce(min).toStringAsFixed(ph ? 2 : 1)}',
+              color: color,
+            ),
+            ToneChip(
+              label: 'สูงสุด ${values.reduce(max).toStringAsFixed(ph ? 2 : 1)}',
+              color: color,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         Text(
           '${formatTime(valid.first.timestamp)} → ${formatTime(valid.last.timestamp)}',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        Text(
-          'ต่ำสุด ${values.reduce(min).toStringAsFixed(ph ? 2 : 1)}   •   สูงสุด ${values.reduce(max).toStringAsFixed(ph ? 2 : 1)}',
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         if (values.length == 1)
-          const Text('มี 1 จุดข้อมูล • เก็บข้อมูลเพิ่มเพื่อดูแนวโน้ม'),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'มี 1 จุดข้อมูล • เก็บข้อมูลเพิ่มเพื่อดูแนวโน้ม',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
       ],
     );
   }

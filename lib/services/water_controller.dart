@@ -7,10 +7,31 @@ import '../models/water_models.dart';
 import '../repositories/water_repository.dart';
 import 'monitoring_service.dart';
 import 'storage_service.dart';
+import 'hardware_connection.dart';
 
 class WaterController extends ChangeNotifier {
   FarmSettings settings;
   final StorageService storage;
+  final HardwareConnection? hardware;
+  String? hardwareError, historyError;
+  bool historyLoading = false, _disposed = false;
+  int _sourceGeneration = 0;
+  String? _hardwareSession;
+  String get hardwareStatus {
+    if (hardwareError != null) return hardwareError!;
+    final connection = hardware;
+    if (connection == null || !connection.configured) {
+      return connection?.message ?? 'ยังไม่ได้ตั้งค่า Firebase';
+    }
+    if (!connection.signedIn) return 'กรุณาลงชื่อเข้าใช้ Firebase';
+    if (!connection.emailVerified) {
+      return 'กรุณายืนยันอีเมลก่อนอ่านข้อมูลอุปกรณ์';
+    }
+    return connection.emulator
+        ? 'Firebase Emulator • ข้อมูลทดสอบในเครื่อง'
+        : 'Firebase • อุปกรณ์ ${settings.deviceId}';
+  }
+
   final DateTime Function() clock;
   late WaterRepository repository;
   StreamSubscription<WaterReading>? _subscription;
@@ -25,7 +46,11 @@ class WaterController extends ChangeNotifier {
   bool sensorFault = false;
   double simulationPh = 7.2, simulationTemperature = 27.5;
   bool get running => _auto != null;
-  bool get offline => disconnected || MonitoringService.stale(latest, clock());
+  bool get offline =>
+      disconnected ||
+      (!settings.simulation &&
+          (hardware?.canRead != true || hardwareError != null)) ||
+      MonitoringService.stale(latest, clock());
   int get unread => _alerts.where((a) => !a.read).length;
   ReadingStatus get phStatus => MonitoringService.evaluate(
     latest?.ph,
@@ -45,35 +70,162 @@ class WaterController extends ChangeNotifier {
   WaterController(
     this.settings,
     this.storage, {
+    this.hardware,
     DateTime Function()? clock,
     bool timers = true,
   }) : clock = clock ?? DateTime.now {
+    _hardwareSession = hardware?.sessionKey;
+    hardware?.addListener(_hardwareChanged);
     _connect();
     if (timers) {
       _heartbeat = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (offline) _evaluate();
+        if (offline && (settings.simulation || hardware?.canRead == true)) {
+          _evaluate();
+        }
         notifyListeners();
       });
     }
   }
+  void _hardwareChanged() {
+    if (_disposed) return;
+    final next = hardware?.sessionKey;
+    if (next != _hardwareSession) {
+      _hardwareSession = next;
+      if (!settings.simulation) _replaceSource();
+    }
+    notifyListeners();
+  }
+
   void _connect() {
+    final generation = ++_sourceGeneration;
     repository = settings.simulation
         ? MockWaterRepository()
+        : hardware?.canRead == true
+        ? hardware!.createRepository(settings.deviceId)
         : UnconnectedHardwareRepository();
-    _subscription = repository.readings.listen(accept);
-    if (settings.simulation) sample();
+    _subscription = repository.readings.listen(
+      (reading) {
+        if (!_disposed && generation == _sourceGeneration) accept(reading);
+      },
+      onError: (Object error) {
+        if (_disposed || generation != _sourceGeneration) return;
+        hardwareError =
+            hardware?.describeError(error) ?? 'อ่านข้อมูลอุปกรณ์ไม่สำเร็จ';
+        notifyListeners();
+      },
+    );
+    if (settings.simulation) {
+      sample();
+    } else if (hardware?.canRead == true) {
+      unawaited(reloadHardwareHistory());
+    }
+  }
+
+  Future<void> reloadHardwareHistory() async {
+    if (settings.simulation || hardware?.canRead != true || _disposed) return;
+    final generation = _sourceGeneration;
+    historyLoading = true;
+    historyError = null;
+    try {
+      final rows = await repository
+          .history(clock().subtract(const Duration(days: 30)))
+          .timeout(const Duration(seconds: 15));
+      if (_disposed || generation != _sourceGeneration) return;
+      _mergeHistory(
+        rows
+            .where((r) => !r.simulated && !r.timestamp.isAfter(clock()))
+            .toList(),
+      );
+    } on Object catch (error) {
+      if (!_disposed && generation == _sourceGeneration) {
+        historyError = hardware?.describeError(error) ?? 'โหลดประวัติไม่สำเร็จ';
+      }
+    } finally {
+      if (!_disposed && generation == _sourceGeneration) {
+        historyLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void _mergeHistory(List<WaterReading> rows) {
+    final unique = <int, WaterReading>{
+      for (final r in _history) r.timestamp.millisecondsSinceEpoch: r,
+    };
+    for (final r in rows) {
+      unique.putIfAbsent(r.timestamp.millisecondsSinceEpoch, () => r);
+    }
+    final sorted = unique.values.toList()
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    _history
+      ..clear()
+      ..addAll(
+        sorted.length > 10000 ? sorted.sublist(sorted.length - 10000) : sorted,
+      );
+  }
+
+  Future<void> _release(
+    WaterRepository oldRepository,
+    StreamSubscription<WaterReading>? oldSubscription,
+  ) async {
+    try {
+      await oldSubscription?.cancel();
+      await oldRepository.dispose();
+    } on Object {
+      /* Old source is already invalidated. */
+    }
+  }
+
+  void _replaceSource() {
+    _sourceGeneration++;
+    _auto?.cancel();
+    _auto = null;
+    unawaited(_release(repository, _subscription));
+    latest = null;
+    _history.clear();
+    _alerts.clear();
+    notificationService.reset();
+    disconnected = false;
+    sensorFault = false;
+    hardwareError = null;
+    historyError = null;
+    historyLoading = false;
+    _connect();
+  }
+
+  void retryHardware() {
+    if (_disposed || settings.simulation) return;
+    _replaceSource();
+    notifyListeners();
   }
 
   void accept(WaterReading reading) {
-    if (reading.simulated != settings.simulation) return;
+    if (_disposed || reading.simulated != settings.simulation) return;
+    if (!reading.simulated &&
+        latest != null &&
+        !reading.timestamp.isAfter(latest!.timestamp)) {
+      if (reading.timestamp == latest!.timestamp) {
+        hardwareError = null;
+        notifyListeners();
+      }
+      return;
+    }
+    hardwareError = null;
     latest = reading;
-    _history.add(reading);
+    if (reading.simulated) {
+      _history.add(reading);
+    } else {
+      _mergeHistory([reading]);
+    }
     if (_history.length > 10000) _history.removeAt(0);
     _evaluate();
     notifyListeners();
   }
 
   void _evaluate() {
+    if (!settings.simulation && hardware?.canRead != true) {
+      return;
+    }
     final conditions = <String, String>{};
     if (offline) {
       conditions['offline'] = 'อุปกรณ์ออฟไลน์ • ไม่ได้รับข้อมูลล่าสุด';
@@ -149,7 +301,7 @@ class WaterController extends ChangeNotifier {
     if (kind == 'low') simulationPh = max(0, settings.phMin - 1);
     if (kind == 'high') simulationPh = min(14, settings.phMax + 1);
     if (kind == 'temperature') {
-      simulationTemperature = min(60, settings.temperatureMax + 5);
+      simulationTemperature = (settings.temperatureMax + 5).clamp(0, 60);
     }
     if (kind == 'normal') {
       simulationPh = (settings.phMin + settings.phMax) / 2;
@@ -168,29 +320,23 @@ class WaterController extends ChangeNotifier {
   }
 
   Future<void> saveSettings(FarmSettings next) async {
-    final error = next.validate();
+    final snapshot = next.copy();
+    final error = snapshot.validate();
     if (error != null) throw ArgumentError(error);
-    await storage.save(next);
-    final changeSource = settings.simulation != next.simulation;
+    await storage.save(snapshot);
+    if (_disposed) return;
+    final changeSource =
+        settings.simulation != snapshot.simulation ||
+        settings.deviceId != snapshot.deviceId;
     final thresholdsChanged =
-        settings.phMin != next.phMin ||
-        settings.phMax != next.phMax ||
-        settings.temperatureMin != next.temperatureMin ||
-        settings.temperatureMax != next.temperatureMax;
-    settings = next.copy();
+        settings.phMin != snapshot.phMin ||
+        settings.phMax != snapshot.phMax ||
+        settings.temperatureMin != snapshot.temperatureMin ||
+        settings.temperatureMax != snapshot.temperatureMax;
+    settings = snapshot;
     if (changeSource) {
-      stop();
-      await _subscription?.cancel();
-      await repository.dispose();
-      latest = null;
-      _history.clear();
-      _alerts.clear();
-      notificationService.reset();
-      disconnected = false;
-      sensorFault = false;
-      _connect();
+      _replaceSource();
     } else if (thresholdsChanged) {
-      // Reassess immediately; new alerts still require three fresh samples.
       notificationService.reconfigure();
     }
     notifyListeners();
@@ -215,10 +361,12 @@ class WaterController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _sourceGeneration++;
+    hardware?.removeListener(_hardwareChanged);
     _auto?.cancel();
     _heartbeat?.cancel();
-    _subscription?.cancel();
-    repository.dispose();
+    unawaited(_release(repository, _subscription));
     super.dispose();
   }
 }

@@ -30,7 +30,7 @@ class MockWaterRepository implements WaterRepository {
   Future<void> dispose() => _stream.close();
 }
 
-/// Intentionally empty until authenticated Firebase integration is implemented.
+/// Empty source while Firebase configuration or an authenticated session is unavailable.
 class UnconnectedHardwareRepository implements WaterRepository {
   @override
   Stream<WaterReading> get readings => const Stream.empty();

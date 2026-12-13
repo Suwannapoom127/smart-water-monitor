@@ -12,7 +12,10 @@
 - Notification ต้องมี 3 ตัวอย่างต่อเนื่อง ป้องกันซ้ำขณะเหตุการณ์เดิม และใช้ Cooldown แยกประเภท Offline ใช้ heartbeat
 - อย่าสร้าง alert ระหว่าง widget build หรือ re-render
 - Settings ต้องเก็บข้าม session; history/alerts ปัจจุบันเก็บใน RAM ต้องบอกผู้ใช้อย่างตรงไปตรงมา
-- Firebase/ESP32/FCM/Android deployment เป็น Phase ถัดไป ห้ามติดตั้ง credentials หรือทำ Public Read/Write
+- Phase 3 อนุญาต Firebase Auth และ Realtime Database แล้ว; Simulation ต้องรันได้โดยไม่มี Firebase config
+- SDK client configuration จาก FlutterFire เป็น public identifiers; ห้ามเก็บรหัสผ่านหรือ service-account private key ใน source
+- ใช้ email verification + deviceMembers สำหรับผู้อ่าน และ deviceWriters สำหรับ telemetry; ห้าม client grant สิทธิ์ตัวเองหรือ Public Read/Write
+- ESP32/FCM/Android deployment ยังเป็น Phase ถัดไป; อ่าน docs/FIREBASE_SETUP_TH.md ก่อนเปลี่ยนส่วนเชื่อมต่อ
 - ไม่ลบไฟล์ที่ไม่เกี่ยวข้อง ไม่ใช้บริการเสียเงินโดยไม่ได้รับอนุญาต
 - หลังแก้โค้ดให้ dart format lib test, flutter analyze, flutter test และ flutter build web ตามความเหมาะสม
 - แก้สาเหตุของปัญหา ห้ามลบ test หรือปิด linter เพื่อผ่านตรวจ และห้ามอ้างผลที่ยังไม่ได้รัน

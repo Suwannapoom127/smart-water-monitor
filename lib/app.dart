@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'core/app_theme.dart';
 import 'screens/monitor_screens.dart';
 import 'services/water_controller.dart';
 
-class WaterApp extends StatefulWidget {
+class WaterApp extends StatelessWidget {
   final WaterController controller;
   final String? startupWarning;
   final bool showSplash;
@@ -16,53 +17,25 @@ class WaterApp extends StatefulWidget {
     this.showSplash = true,
   });
   @override
-  State<WaterApp> createState() => _WaterAppState();
-}
-
-class _WaterAppState extends State<WaterApp> {
-  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: controller,
     builder: (context, _) => MaterialApp(
       title: 'Smart Water Monitor',
       debugShowCheckedModeBanner: false,
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
-      themeMode: widget.controller.settings.darkMode
+      theme: AppTheme.build(Brightness.light),
+      darkTheme: AppTheme.build(Brightness.dark),
+      themeAnimationDuration:
+          MediaQuery.maybeOf(context)?.disableAnimations == true
+          ? Duration.zero
+          : AppTheme.motion,
+      themeMode: controller.settings.darkMode
           ? ThemeMode.dark
           : ThemeMode.light,
-      home: widget.showSplash
-          ? SplashScreen(
-              controller: widget.controller,
-              warning: widget.startupWarning,
-            )
-          : MonitorShell(
-              controller: widget.controller,
-              warning: widget.startupWarning,
-            ),
+      home: showSplash
+          ? SplashScreen(controller: controller, warning: startupWarning)
+          : MonitorShell(controller: controller, warning: startupWarning),
     ),
   );
-  ThemeData _theme(Brightness brightness) {
-    final dark = brightness == Brightness.dark;
-    return ThemeData(
-      useMaterial3: true,
-      brightness: brightness,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF0E7490),
-        brightness: brightness,
-      ),
-      scaffoldBackgroundColor: Color(dark ? 0xFF0F172A : 0xFFF0F9FF),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-        filled: true,
-      ),
-    );
-  }
 }
 
 class SplashScreen extends StatefulWidget {
@@ -99,24 +72,72 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.water_drop_rounded, size: 88, color: Color(0xFF06B6D4)),
-            SizedBox(height: 20),
-            Text(
-              'Smart Water Monitor',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 650),
+            builder: (context, value, child) => Opacity(
+              opacity: value,
+              child: Transform.translate(
+                offset: Offset(0, 16 * (1 - value)),
+                child: child,
+              ),
             ),
-            Text('IoT Water Monitoring System'),
-            SizedBox(height: 32),
-            CircularProgressIndicator(),
-          ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(28),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(32),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF087E8B), Color(0xFF15B8BC)],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.teal.withValues(alpha: .18),
+                        blurRadius: 35,
+                        offset: const Offset(0, 16),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.water_drop_rounded,
+                    size: 58,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                Text(
+                  'Smart Water Monitor',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'IoT Water Monitoring System',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 40),
+                const SizedBox(
+                  width: 120,
+                  child: LinearProgressIndicator(
+                    minHeight: 3,
+                    borderRadius: BorderRadius.all(Radius.circular(3)),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     ),

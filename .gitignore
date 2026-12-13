@@ -46,3 +46,19 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase local tools and secrets (SDK client config contains public identifiers).
+.firebase/
+firebase-debug.log*
+database-debug.log*
+ui-debug.log*
+firebase-tests/node_modules/
+credentials/
+*service-account*.json
+*serviceAccount*.json
+.env
+.env.*
+!.env.example
+
+firebase.local.json
+firebase-tests/*-debug.log*

@@ -37,6 +37,8 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Dark Mode'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dark Mode'));
       await tester.pumpAndSettle();
       expect(c.settings.darkMode, isTrue);
@@ -46,6 +48,8 @@ void main() {
         Theme.of(tester.element(find.text('Dark Mode'))).brightness,
         Brightness.dark,
       );
+      await tester.ensureVisible(find.text('Dark Mode'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dark Mode'));
       await tester.pumpAndSettle();
       expect(c.settings.darkMode, isFalse);
@@ -93,6 +97,8 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Dark Mode'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dark Mode'));
       await tester.pumpAndSettle();
       expect(c.settings.darkMode, isFalse);
